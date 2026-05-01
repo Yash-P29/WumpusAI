@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Wumpus World — Visual AI Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0f14;--surface:#13161d;--surface2:#1a1e28;--surface3:#212636;
+  --border:#252c3a;--border2:#2e3748;
+  --accent:#5b9cf6;--accent-glow:rgba(91,156,246,0.3);
+  --green:#34d399;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;
+  --text:#e2e8f0;--text2:#94a3b8;--text3:#4a5568;
+  --sans:'Space Grotesk',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+.header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#5b9cf6,#a78bfa);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.logo-text{font-size:15px;font-weight:700;color:var(--text)}
+.logo-sub{font-size:10px;color:var(--text2);letter-spacing:1.5px;text-transform:uppercase}
+.header-right{display:flex;align-items:center;gap:8px}
+.ws-status{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)}
+.ws-dot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0;transition:background 0.3s}
+.ws-dot.ok{background:var(--green);box-shadow:0 0 6px var(--green)}
+.ws-dot.bad{background:var(--red)}
+@keyframes wsping{0%,100%{opacity:1}50%{opacity:0.4}}
+.ws-dot.pulse{animation:wsping 1.5s ease-in-out infinite;background:var(--amber)}
+.btn{font-family:var(--sans);font-size:12px;font-weight:600;padding:7px 16px;border-radius:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);cursor:pointer;transition:all 0.15s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:#0d0f14}
+.btn.accent:hover{background:#4a8ce8}
+.btn.success-btn{background:var(--green);border-color:var(--green);color:#0d0f14}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn.danger:hover{background:rgba(248,113,113,0.1)}
+.btn:disabled{opacity:0.35;cursor:not-allowed;pointer-events:none}
+.app{display:grid;grid-template-columns:1fr 300px;height:calc(100vh - 57px)}
+.left-col{display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--border)}
+.controls-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+.ctrl-label{font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase}
+.ctrl-divider{width:1px;height:24px;background:var(--border2);margin:0 4px}
+.tab{padding:5px 12px;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;color:var(--text3);border:1px solid transparent;transition:all 0.15s}
+.tab.active{background:var(--surface3);border-color:var(--border2);color:var(--text)}
+.game-area{flex:1;display:grid;grid-template-columns:auto 1fr;gap:24px;padding:20px;overflow:auto;align-items:start}
+.grid-wrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.grid-title{font-size:10px;color:var(--text3);letter-spacing:2px;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px}
+.cell{width:84px;height:84px;border-radius:8px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--surface3);border:2px solid transparent;transition:all 0.3s ease;overflow:hidden}
+.cell.visited{background:rgba(52,211,153,0.07);border-color:rgba(52,211,153,0.22)}
+.cell.safe{background:rgba(91,156,246,0.05);border-color:rgba(91,156,246,0.15)}
+.cell.possible-pit{background:rgba(251,191,36,0.07);border-color:rgba(251,191,36,0.28)}
+.cell.possible-wumpus{background:rgba(248,113,113,0.07);border-color:rgba(248,113,113,0.22)}
+.cell.agent{border-color:var(--accent)!important;box-shadow:0 0 18px var(--accent-glow),inset 0 0 20px rgba(91,156,246,0.1)}
+.cell.unknown{opacity:0.55}
+@keyframes cellflash{0%{background:rgba(91,156,246,0.35)}100%{background:inherit}}
+.cell.flash{animation:cellflash 0.6s ease-out}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.shimmer{background:linear-gradient(90deg,var(--surface3) 0%,var(--surface2) 50%,var(--surface3) 100%);background-size:200% 100%;animation:shimmer 2s infinite}
+.cell-coord{position:absolute;top:3px;left:5px;font-size:8px;color:var(--text3);font-family:var(--mono)}
+.cell-icons{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;font-size:22px;line-height:1}
+.cell-tag{font-size:8px;font-weight:600;letter-spacing:0.5px;color:var(--text3);text-transform:uppercase;position:absolute;bottom:3px}
+.agent-dir{font-size:16px;position:absolute;top:3px;right:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;max-width:360px}
+.legend-item{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--text2)}
+.legend-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.mind-panel{display:flex;flex-direction:column;background:var(--surface2);border-left:1px solid var(--border);height:100%;overflow:hidden}
+.mind-header{padding:14px 16px 10px;border-bottom:1px solid var(--border);flex-shrink:0}
+.mind-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:1px}
+.mind-sub{font-size:10px;color:var(--text3)}
+.thought-card{margin:12px;padding:12px 14px;background:var(--surface3);border:1px solid var(--border2);border-left:3px solid var(--accent);border-radius:8px;flex-shrink:0}
+.thought-label{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.thought-text{font-size:12px;color:var(--text);line-height:1.6}
+.percept-row{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px;flex-shrink:0}
+.percept-chip{display:flex;align-items:center;gap:4px;padding:4px 9px;border-radius:20px;font-size:11px;font-weight:500;border:1px solid var(--border2);color:var(--text3);transition:all 0.2s}
+.percept-chip.active-breeze{border-color:var(--accent);color:var(--accent);background:rgba(91,156,246,0.1)}
+.percept-chip.active-stench{border-color:var(--red);color:var(--red);background:rgba(248,113,113,0.1)}
+.percept-chip.active-glitter{border-color:var(--amber);color:var(--amber);background:rgba(251,191,36,0.1)}
+.percept-chip.active-bump{border-color:var(--purple);color:var(--purple);background:rgba(167,139,250,0.1)}
+.percept-chip.active-scream{border-color:var(--green);color:var(--green);background:rgba(52,211,153,0.1)}
+.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 12px 10px;flex-shrink:0}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.stat-label{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);margin-bottom:4px}
+.stat-val{font-size:16px;font-weight:700;color:var(--text);font-family:var(--mono)}
+.stat-val.cl-accent{color:var(--accent)}.stat-val.cl-green{color:var(--green)}.stat-val.cl-amber{color:var(--amber)}.stat-val.cl-red{color:var(--red)}
+.panel-section{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text3);padding:6px 12px 4px;flex-shrink:0}
+.event-log{flex:1;overflow-y:auto;padding:0 12px 12px}
+.event-log::-webkit-scrollbar{width:4px}
+.event-log::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.event{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:11px}
+.event:last-child{border-bottom:none}
+.event-icon{font-size:14px;flex-shrink:0;margin-top:1px}
+.event-content{flex:1}
+.event-step{font-size:9px;color:var(--text3);font-family:var(--mono);margin-bottom:2px}
+.event-msg{color:var(--text2);line-height:1.5}
+.event-msg.good{color:var(--green)}.event-msg.warn{color:var(--amber)}.event-msg.bad{color:var(--red)}.event-msg.info{color:var(--accent)}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:100;opacity:0;pointer-events:none;transition:opacity 0.2s}
+.modal-overlay.show{opacity:1;pointer-events:all}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:24px;width:440px;max-width:90vw;max-height:90vh;overflow-y:auto}
+.modal h2{font-size:18px;font-weight:700;margin-bottom:4px}
+.modal-sub{font-size:12px;color:var(--text2);margin-bottom:20px}
+.form-group{margin-bottom:16px}
+.form-label{font-size:11px;font-weight:600;color:var(--text2);letter-spacing:0.5px;margin-bottom:6px;display:block}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.input{width:100%;padding:9px 12px;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-family:var(--sans);font-size:13px;transition:border-color 0.15s}
+.input:focus{outline:none;border-color:var(--accent)}
+.input-hint{font-size:10px;color:var(--text3);margin-top:4px}
+.pit-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pit-row{display:flex;align-items:center;gap:6px}
+.pit-row .input{flex:1}
+.icon-btn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);cursor:pointer;font-size:14px;transition:all 0.15s;flex-shrink:0}
+.icon-btn:hover{border-color:var(--red);color:var(--red)}
+.modal-actions{display:flex;gap:8px;margin-top:20px}
+.modal-actions .btn{flex:1;padding:10px;font-size:13px}
+.mode-btn{padding:14px;font-size:13px;text-align:left;margin-bottom:8px;width:100%}
+.mode-btn-title{font-weight:700;margin-bottom:3px}
+.mode-btn-desc{font-size:11px;color:var(--text3)}
+.game-over-banner{position:absolute;inset:0;background:rgba(13,15,20,0.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;border-radius:12px;opacity:0;pointer-events:none;transition:opacity 0.4s}
+.game-over-banner.show{opacity:1;pointer-events:all}
+.game-over-icon{font-size:56px}
+.game-over-title{font-size:24px;font-weight:800;color:var(--text)}
+.game-over-sub{font-size:13px;color:var(--text2);text-align:center;max-width:260px}
+.num-input{width:70px;padding:5px 10px;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:13px;text-align:center}
+.num-input:focus{outline:none;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="logo">
+    <div class="logo-mark">&#x1F3DA;</div>
+    <div>
+      <div class="logo-text">Wumpus World</div>
+      <div class="logo-sub">Visual AI Agent</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="ws-status">
+      <div class="ws-dot pulse" id="wsDot"></div>
+      <span id="wsLabel">Connecting…</span>
+    </div>
+    <button class="btn" id="restartBtn" onclick="restartSession()" disabled>&#x21BA; Restart</button>
+    <button class="btn accent" id="mainStartBtn" onclick="showModeSelect()">&#x25B6; New Game</button>
+  </div>
+</header>
+<div class="app">
+  <div class="left-col">
+    <div class="controls-bar">
+      <div style="display:flex;align-items:center;gap:4px">
+        <span class="ctrl-label">View:</span>
+        <div class="tab active" id="tabGrid" onclick="switchView('grid')">Grid</div>
+        <div class="tab" id="tabLog" onclick="switchView('log')">Raw Log</div>
+      </div>
+      <div class="ctrl-divider"></div>
+      <div id="stepControls" style="display:none;align-items:center;gap:6px;display:none">
+        <button class="btn success-btn" id="nextStepBtn" onclick="sendNextStep()" disabled>Next Step &#x21B5;</button>
+        <button class="btn" id="autoRunBtn" onclick="toggleAutoRun()" disabled>&#x26A1; Auto-run</button>
+      </div>
+    </div>
+    <div class="game-area" id="gameArea">
+      <div id="gridView">
+        <div style="display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap">
+          <div class="grid-wrap">
+            <div class="grid-title">True Environment</div>
+            <div style="position:relative">
+              <div class="grid" id="trueGrid"></div>
+              <div class="game-over-banner" id="gameOverBanner">
+                <div class="game-over-icon" id="goIcon">&#x1F3C6;</div>
+                <div class="game-over-title" id="goTitle">Game Over</div>
+                <div class="game-over-sub" id="goSub"></div>
+                <button class="btn accent" onclick="showModeSelect()" style="margin-top:8px">Play Again</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid-wrap">
+            <div class="grid-title">Agent Knowledge Map</div>
+            <div class="grid" id="knowledgeGrid"></div>
+          </div>
+        </div>
+        <div class="legend" style="margin-top:14px">
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(52,211,153,0.45)"></div> Visited</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(91,156,246,0.35)"></div> Safe</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(251,191,36,0.45)"></div> Pit?</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(248,113,113,0.4)"></div> Wumpus?</div>
+          <div class="legend-item" style="margin-left:4px">&#x1F9ED; Agent &nbsp;&#x1F479; Wumpus &nbsp;&#x2728; Gold &nbsp;&#x1F573;&#xFE0F; Pit</div>
+        </div>
+      </div>
+      <div id="rawLogView" style="display:none;width:100%;max-width:680px">
+        <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text3);margin-bottom:8px">Raw Output</div>
+        <div id="rawLog" style="font-family:var(--mono);font-size:12px;line-height:1.7;color:#94a3b8;white-space:pre-wrap;height:calc(100vh - 250px);overflow-y:auto;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px"></div>
+      </div>
+    </div>
+  </div>
+  <div class="mind-panel">
+    <div class="mind-header">
+      <div class="mind-title">&#x1F9E0; Agent Mind</div>
+      <div class="mind-sub">Live reasoning &amp; events</div>
+    </div>
+    <div class="thought-card">
+      <div class="thought-label">Current Thought</div>
+      <div class="thought-text" id="thoughtText">Waiting to start&#x2026;</div>
+    </div>
+    <div class="panel-section">Percepts</div>
+    <div class="percept-row">
+      <div class="percept-chip" id="pBreeze">&#x1F4A8; Breeze</div>
+      <div class="percept-chip" id="pStench">&#x2620;&#xFE0F; Stench</div>
+      <div class="percept-chip" id="pGlitter">&#x2728; Glitter</div>
+      <div class="percept-chip" id="pBump">&#x1F514; Bump</div>
+      <div class="percept-chip" id="pScream">&#x1F480; Scream</div>
+    </div>
+    <div class="panel-section">Status</div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">Position</div><div class="stat-val cl-accent" id="statPos">(0,0)</div></div>
+      <div class="stat-card"><div class="stat-label">Steps</div><div class="stat-val" id="statSteps">0</div></div>
+      <div class="stat-card"><div class="stat-label">Arrow</div><div class="stat-val cl-green" id="statArrow">&#x1F3F9; Ready</div></div>
+      <div class="stat-card"><div class="stat-label">Gold</div><div class="stat-val" id="statGold">&#x274C; No</div></div>
+    </div>
+    <div class="panel-section">Event Timeline</div>
+    <div class="event-log" id="eventLog"></div>
+  </div>
+</div>
+
+<!-- MODE MODAL -->
+<div class="modal-overlay" id="modeModal">
+  <div class="modal">
+    <h2>Start a Game</h2>
+    <div class="modal-sub">Choose how to interact with the Wumpus World agent</div>
+    <button class="btn mode-btn" onclick="startGenerate()">
+      <div class="mode-btn-title">&#x1F3B2; Generate New Dataset &amp; Run</div>
+      <div class="mode-btn-desc">Generate 50 new solvable problems, then pick one</div>
+    </button>
+    <button class="btn mode-btn" onclick="showDatasetPicker()">
+      <div class="mode-btn-title">&#x1F4C2; Run from Existing Dataset</div>
+      <div class="mode-btn-desc">Pick a problem number from the saved dataset (1–50)</div>
+    </button>
+    <button class="btn mode-btn" onclick="showManualForm()">
+      <div class="mode-btn-title">&#x270F;&#xFE0F; Custom Problem</div>
+      <div class="mode-btn-desc">Set Wumpus, Gold, and Pit positions manually</div>
+    </button>
+    <button class="btn mode-btn" onclick="showDisplayPicker()">
+      <div class="mode-btn-title">&#x1F50D; Display Problem (no agent)</div>
+      <div class="mode-btn-desc">Reveal the true map of any dataset problem</div>
+    </button>
+    <button class="btn" onclick="closeModal()" style="width:100%;margin-top:4px">Cancel</button>
+  </div>
+</div>
+
+<!-- DATASET PICKER -->
+<div class="modal-overlay" id="datasetModal">
+  <div class="modal">
+    <h2>Run from Dataset</h2>
+    <div class="modal-sub">50 pre-verified solvable problems available</div>
+    <div class="form-group">
+      <label class="form-label">Problem Number (1–50)</label>
+      <input class="input" type="number" id="datasetPickNum" min="1" max="50" value="1"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="showModeSelect()">&#x2190; Back</button>
+      <button class="btn accent" onclick="confirmDatasetRun()">&#x25B6; Run Problem</button>
+    </div>
+  </div>
+</div>
+
+<!-- DISPLAY PICKER -->
+<div class="modal-overlay" id="displayModal">
+  <div class="modal">
+    <h2>Display Problem</h2>
+    <div class="modal-sub">Reveals the true grid without running the agent</div>
+    <div class="form-group">
+      <label class="form-label">Problem Number (1–50)</label>
+      <input class="input" type="number" id="displayPickNum" min="1" max="50" value="1"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="showModeSelect()">&#x2190; Back</button>
+      <button class="btn accent" onclick="confirmDisplayRun()">&#x1F50D; Display</button>
+    </div>
+  </div>
+</div>
+
+<!-- MANUAL FORM -->
+<div class="modal-overlay" id="manualModal">
+  <div class="modal">
+    <h2>Custom Problem</h2>
+    <div class="modal-sub">4&#xD7;4 grid. Coordinates 0–3. Agent starts at (0,0) facing East.</div>
+    <div class="form-group">
+      <label class="form-label">&#x1F479; Wumpus Position</label>
+      <div class="form-row">
+        <input class="input" type="number" id="wx" min="0" max="3" value="2" placeholder="X"/>
+        <input class="input" type="number" id="wy" min="0" max="3" value="3" placeholder="Y"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">&#x2728; Gold Position</label>
+      <div class="form-row">
+        <input class="input" type="number" id="gx" min="0" max="3" value="1" placeholder="X"/>
+        <input class="input" type="number" id="gy" min="0" max="3" value="2" placeholder="Y"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">&#x1F573;&#xFE0F; Pits</label>
+      <div class="pit-list" id="pitList">
+        <div class="pit-row">
+          <input class="input" type="number" min="0" max="3" placeholder="X" value="2"/>
+          <input class="input" type="number" min="0" max="3" placeholder="Y" value="1"/>
+          <button class="icon-btn" onclick="removePit(this)">&#x2715;</button>
+        </div>
+      </div>
+      <button class="btn" onclick="addPit()" style="margin-top:8px;width:100%;font-size:11px">+ Add Pit</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="showModeSelect()">&#x2190; Back</button>
+      <button class="btn accent" onclick="confirmManualRun()">&#x25B6; Run</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var ws=null,sessionId=null;
+var rawOutput='';
+var gs={phase:'idle',step:-1,trueGrid:null,kbGrid:null,agentPos:{x:0,y:0},agentDir:'E',
+  thought:'',hasArrow:true,hasGold:false,wumpusDead:false,
+  awaitingEnter:false,autoRun:false,readingTrue:false,trueRows:[],
+  readingKB:false,kbRows:[]};
+
+function connect(){
+  setWS('connecting');
+  ws=new WebSocket('ws://'+location.hostname+':3001');
+  ws.onopen=function(){setWS('open')};
+  ws.onmessage=function(e){
+    var msg=JSON.parse(e.data);
+    if(msg.type==='connected'){sessionId=msg.sessionId;}
+    else if(msg.type==='output'){handleOutput(msg.data);}
+    else if(msg.type==='exit'){onExit(msg.code);}
+  };
+  ws.onclose=function(){setWS('closed');setTimeout(connect,2500)};
+  ws.onerror=function(){setWS('closed')};
+}
+
+function setWS(s){
+  var d=document.getElementById('wsDot'),l=document.getElementById('wsLabel');
+  d.className='ws-dot';
+  if(s==='open'){d.classList.add('ok');l.textContent='Connected';}
+  else if(s==='connecting'){d.classList.add('pulse');l.textContent='Connecting\u2026';}
+  else{d.classList.add('bad');l.textContent='Offline';}
+}
+
+function send(data){if(ws&&ws.readyState===1)ws.send(JSON.stringify(data));}
+function sendInput(t){send({type:'input',data:t});appendRaw('\u2192 '+t+'\n');}
+
+function handleOutput(text){
+  appendRaw(text);
+  var lines=text.split('\n');
+  for(var i=0;i<lines.length;i++){
+    var raw=lines[i];var line=raw.trim();
+    if(!line)continue;
+    parseLine(line,raw);
+  }
+}
+
+function parseLine(line,raw){
+  // Dataset info
+  var lm=line.match(/Loaded (\d+) problems/);
+  if(lm){gs.datasetSize=parseInt(lm[1]);}
+  if(/Dataset generation complete/.test(line)){addEvent('\u1F3B2','Dataset generated (50 problems)','info');}
+
+  // Step
+  var sm=line.match(/^--- Step (\d+) ---$/);
+  if(sm){
+    gs.step=parseInt(sm[1]);
+    document.getElementById('statSteps').textContent=gs.step;
+    gs.awaitingEnter=false;
+    document.getElementById('nextStepBtn').disabled=false;
+    document.getElementById('autoRunBtn').disabled=false;
+    return;
+  }
+
+  // Enter prompt
+  if(/Press Enter to continue/.test(line)){
+    gs.awaitingEnter=true;
+    if(gs.autoRun){setTimeout(function(){sendNextStep();},350);}
+    return;
+  }
+
+  // True grid start
+  if(line==='True Environment Map:'){gs.readingTrue=true;gs.trueRows=[];return;}
+  if(gs.readingTrue){
+    var cells=raw.split(' ').filter(function(c){return c.trim()!=='';});
+    if(cells.length===4){
+      gs.trueRows.push(cells);
+      if(gs.trueRows.length===4){
+        gs.readingTrue=false;
+        gs.trueGrid=[];
+        for(var y=0;y<4;y++){gs.trueGrid.push(gs.trueRows[3-y]);}
+        // find agent
+        for(var yy=0;yy<4;yy++)for(var xx=0;xx<4;xx++){
+          var c=gs.trueGrid[yy][xx];
+          if(c==='>'||c==='^'||c==='<'||c==='v'){
+            gs.agentPos={x:xx,y:yy};
+            gs.agentDir=c==='>'?'E':c==='<'?'W':c==='^'?'N':'S';
+          }
+        }
+        renderTrueGrid();
+        document.getElementById('statPos').textContent='('+gs.agentPos.x+','+gs.agentPos.y+')';
+      }
+    } else {gs.readingTrue=false;}
+    return;
+  }
+
+  // KB grid start
+  if(line==="Agent's Knowledge Map:"){gs.readingKB=true;gs.kbRows=[];return;}
+  if(gs.readingKB){
+    var kc=raw.split(' ').filter(function(c){return c.trim()!=='';});
+    if(kc.length===4){
+      gs.kbRows.push(kc);
+      if(gs.kbRows.length===4){
+        gs.readingKB=false;
+        gs.kbGrid=[];
+        for(var y2=0;y2<4;y2++){gs.kbGrid.push(gs.kbRows[3-y2]);}
+        renderKBGrid();
+      }
+    } else {gs.readingKB=false;}
+    return;
+  }
+
+  // Thought
+  var tm=line.match(/^>> Agent's Thought: (.+)$/);
+  if(tm){
+    var t=tm[1];
+    gs.thought=t;
+    document.getElementById('thoughtText').textContent=t;
+    parsePercepts(t);parseAction(t);
+    return;
+  }
+
+  // Events
+  if(/AGENT GRABBED THE GOLD/i.test(line)){
+    gs.hasGold=true;
+    var sg=document.getElementById('statGold');
+    sg.textContent='\u2705 GRABBED!';sg.className='stat-val cl-green';
+    addEvent('\u2728','Agent grabbed the gold!','good');
+  }
+  if(/WUMPUS KILLED/i.test(line)){
+    gs.wumpusDead=true;
+    document.getElementById('statArrow').textContent='\uD83D\uDC80 Dead';
+    addEvent('\uD83D\uDC80','Wumpus killed! Scream heard.','info');
+  }
+  if(/AGENT EATEN BY WUMPUS/i.test(line)){addEvent('\uD83D\uDE31','Eaten by the Wumpus!','bad');}
+  if(/AGENT FELL INTO A PIT/i.test(line)){addEvent('\uD83D\uDD73\uFE0F','Fell into a pit!','bad');}
+  if(/AGENT CLIMBED OUT/i.test(line)){addEvent('\uD83D\uDE80','Agent climbed out!','good');}
+
+  // Starting
+  if(/STARTING WUMPUS WORLD/.test(line)){
+    gs.phase='running';gs.step=-1;gs.hasGold=false;gs.wumpusDead=false;
+    document.getElementById('eventLog').innerHTML='';
+    document.getElementById('statSteps').textContent='0';
+    document.getElementById('statArrow').textContent='\uD83C\uDFF9 Ready';
+    document.getElementById('statArrow').className='stat-val cl-green';
+    document.getElementById('statGold').textContent='\u274C No';
+    document.getElementById('statGold').className='stat-val';
+    addEvent('\uD83C\uDFC1','Game started!','info');
+    clearBanner();
+    var sc=document.getElementById('stepControls');
+    sc.style.display='flex';
+  }
+
+  // Game over
+  if(/^GAME OVER!/.test(line)||/^(GAME OVER)/.test(line)){onGameOver(line);}
+  // Extra game over line patterns
+  if(/successfully escaped.*WITH THE GOLD/i.test(line)){onGameOver('victory_gold');}
+  if(/successfully escaped/i.test(line)&&!/WITH THE GOLD/i.test(line)){onGameOver('victory_nongold');}
+  if(/Agent died/i.test(line)){onGameOver('died');}
+  if(/Maximum steps reached/i.test(line)){onGameOver('timeout');}
+}
+
+function parsePercepts(t){
+  var m=t.match(/Percept: \[([^\]]*)\]/);
+  ['pBreeze','pStench','pGlitter','pBump','pScream'].forEach(function(id){
+    var el=document.getElementById(id);
+    el.className='percept-chip';
+  });
+  if(!m)return;
+  var raw=m[1];
+  if(/Breeze/i.test(raw))document.getElementById('pBreeze').className='percept-chip active-breeze';
+  if(/Stench/i.test(raw))document.getElementById('pStench').className='percept-chip active-stench';
+  if(/Glitter/i.test(raw))document.getElementById('pGlitter').className='percept-chip active-glitter';
+  if(/Bump/i.test(raw))document.getElementById('pBump').className='percept-chip active-bump';
+  if(/Scream/i.test(raw))document.getElementById('pScream').className='percept-chip active-scream';
+}
+
+function parseAction(t){
+  var m=t.match(/Action: (\w+)/);if(!m)return;
+  var a=m[1];
+  var icons={MOVE_FORWARD:'\uD83D\uDEB6',TURN_LEFT:'\u21BA',TURN_RIGHT:'\u21BB',GRAB:'\u2728',SHOOT:'\uD83C\uDFF9',CLIMB:'\uD83D\uDEAA',NONE:'\u23F8'};
+  var cls={MOVE_FORWARD:'info',GRAB:'good',SHOOT:'warn',CLIMB:'good'};
+  addEvent(icons[a]||'\u2699\uFE0F','Action: '+a,cls[a]||'');
+}
+
+var _gameOverHandled='';
+function onGameOver(hint){
+  if(gs.phase==='done')return;
+  gs.phase='done';
+  stopAutoRun();
+  document.getElementById('nextStepBtn').disabled=true;
+  document.getElementById('autoRunBtn').disabled=true;
+  var icon='\uD83D\uDC94',title='Game Over',sub='';
+  if(hint==='victory_gold'||/WITH THE GOLD/i.test(hint)){icon='\uD83C\uDFC6';title='Victory!';sub='Agent escaped with the gold!';}
+  else if(hint==='victory_nongold'){icon='\uD83D\uDEAA';title='Escaped!';sub='Agent got out without gold.';}
+  else if(hint==='died'||/died/i.test(hint)){icon='\uD83D\uDC80';title='Died';sub='The agent did not survive.';}
+  else if(hint==='timeout'||/Maximum/i.test(hint)){icon='\u23F1\uFE0F';title='Timeout';sub='Max steps reached.';}
+  showBanner(icon,title,sub);
+  addEvent(icon,title+' \u2014 '+sub,icon==='\uD83C\uDFC6'?'good':'bad');
+}
+
+function onExit(code){
+  if(gs.phase!=='done'){showBanner('\uD83D\uDD0C','Process ended','Exit code: '+code);}
+}
+
+var TRUE_MAP={
+  'W':{icon:'\uD83D\uDC79',tag:'Wumpus',cls:'possible-wumpus'},
+  'G':{icon:'\u2728',tag:'Gold',cls:''},
+  'P':{icon:'\uD83D\uDD73\uFE0F',tag:'Pit',cls:'possible-pit'},
+  '.':{icon:'',tag:'',cls:''}
+};
+var DIR_ARROWS={'>':{cls:'agent',icon:'\uD83E\uDDED',arrow:'\u27A1\uFE0F'},'<':{cls:'agent',icon:'\uD83E\uDDED',arrow:'\u2B05\uFE0F'},'^':{cls:'agent',icon:'\uD83E\uDDED',arrow:'\u2B06\uFE0F'},'v':{cls:'agent',icon:'\uD83E\uDDED',arrow:'\u2B07\uFE0F'}};
+
+function renderTrueGrid(){
+  var g=document.getElementById('trueGrid');g.innerHTML='';
+  if(!gs.trueGrid){renderEmpty('trueGrid');return;}
+  for(var y=3;y>=0;y--){
+    for(var x=0;x<4;x++){
+      var raw=gs.trueGrid[y][x];
+      var cell=document.createElement('div');cell.className='cell';
+      var coord=document.createElement('div');coord.className='cell-coord';coord.textContent=x+','+y;cell.appendChild(coord);
+      var icons=document.createElement('div');icons.className='cell-icons';
+      var da=DIR_ARROWS[raw];
+      if(da){
+        cell.classList.add('agent');cell.classList.add('flash');
+        icons.textContent=da.icon;
+        var arr=document.createElement('div');arr.className='agent-dir';arr.textContent=da.arrow;cell.appendChild(arr);
+      } else {
+        var info=TRUE_MAP[raw]||{icon:raw,tag:'',cls:''};
+        if(info.cls)cell.classList.add(info.cls);
+        icons.textContent=info.icon;
+        if(info.tag){var tag=document.createElement('div');tag.className='cell-tag';tag.textContent=info.tag;cell.appendChild(tag);}
+      }
+      cell.appendChild(icons);
+      g.appendChild(cell);
+    }
+  }
+}
+
+var KB_MAP={
+  'A':{cls:'agent',icon:'\uD83E\uDDED',tag:''},
+  'v':{cls:'visited',icon:'\u2713',tag:'Visited'},
+  's':{cls:'safe',icon:'\u2714',tag:'Safe'},
+  'P':{cls:'possible-pit',icon:'\u26A0\uFE0F',tag:'Pit?'},
+  'W':{cls:'possible-wumpus',icon:'\u26A0\uFE0F',tag:'W?'},
+  '.':{cls:'safe',icon:'',tag:''},
+  '?':{cls:'unknown shimmer',icon:'?',tag:''}
+};
+
+function renderKBGrid(){
+  var g=document.getElementById('knowledgeGrid');g.innerHTML='';
+  if(!gs.kbGrid){renderEmpty('knowledgeGrid');return;}
+  for(var y=3;y>=0;y--){
+    for(var x=0;x<4;x++){
+      var raw=gs.kbGrid[y][x];
+      var info=KB_MAP[raw]||{cls:'unknown',icon:raw,tag:''};
+      var cell=document.createElement('div');cell.className='cell '+info.cls;
+      var coord=document.createElement('div');coord.className='cell-coord';coord.textContent=x+','+y;cell.appendChild(coord);
+      var iconEl=document.createElement('div');iconEl.className='cell-icons';
+      if(raw==='?'){iconEl.style.fontSize='24px';iconEl.style.color='var(--text3)';}
+      iconEl.textContent=info.icon;cell.appendChild(iconEl);
+      if(info.tag){var tag=document.createElement('div');tag.className='cell-tag';tag.textContent=info.tag;cell.appendChild(tag);}
+      g.appendChild(cell);
+    }
+  }
+}
+
+function renderEmpty(id){
+  var g=document.getElementById(id);g.innerHTML='';
+  for(var y=3;y>=0;y--){
+    for(var x=0;x<4;x++){
+      var cell=document.createElement('div');cell.className='cell unknown shimmer';
+      var coord=document.createElement('div');coord.className='cell-coord';coord.textContent=x+','+y;cell.appendChild(coord);
+      var q=document.createElement('div');q.className='cell-icons';q.style.color='var(--text3)';q.textContent='?';cell.appendChild(q);
+      g.appendChild(cell);
+    }
+  }
+}
+
+function addEvent(icon,msg,cls){
+  var el=document.getElementById('eventLog');
+  var d=document.createElement('div');d.className='event';
+  d.innerHTML='';
+  var ei=document.createElement('div');ei.className='event-icon';ei.textContent=icon;
+  var ec=document.createElement('div');ec.className='event-content';
+  var es=document.createElement('div');es.className='event-step';es.textContent='Step '+(gs.step>=0?gs.step:'\u2014');
+  var em=document.createElement('div');em.className='event-msg'+(cls?' '+cls:'');em.textContent=msg;
+  ec.appendChild(es);ec.appendChild(em);d.appendChild(ei);d.appendChild(ec);
+  el.appendChild(d);el.scrollTop=el.scrollHeight;
+}
+
+function appendRaw(text){
+  rawOutput+=text;
+  var el=document.getElementById('rawLog');
+  el.textContent=rawOutput;
+  el.scrollTop=el.scrollHeight;
+}
+
+function showBanner(icon,title,sub){
+  document.getElementById('goIcon').textContent=icon;
+  document.getElementById('goTitle').textContent=title;
+  document.getElementById('goSub').textContent=sub;
+  document.getElementById('gameOverBanner').classList.add('show');
+}
+function clearBanner(){document.getElementById('gameOverBanner').classList.remove('show');}
+
+function switchView(v){
+  document.getElementById('gridView').style.display=v==='grid'?'':'none';
+  document.getElementById('rawLogView').style.display=v==='log'?'':'none';
+  document.getElementById('tabGrid').className='tab'+(v==='grid'?' active':'');
+  document.getElementById('tabLog').className='tab'+(v==='log'?' active':'');
+}
+
+function sendNextStep(){
+  if(!gs.awaitingEnter)return;
+  sendInput('');
+  gs.awaitingEnter=false;
+  document.getElementById('nextStepBtn').disabled=true;
+}
+
+function toggleAutoRun(){
+  gs.autoRun=!gs.autoRun;
+  var btn=document.getElementById('autoRunBtn');
+  btn.textContent=gs.autoRun?'\u23F8 Pause':'\u26A1 Auto-run';
+  btn.className=gs.autoRun?'btn danger':'btn';
+  if(gs.autoRun&&gs.awaitingEnter){setTimeout(function(){sendNextStep();},200);}
+}
+
+function stopAutoRun(){
+  gs.autoRun=false;
+  var btn=document.getElementById('autoRunBtn');
+  if(btn){btn.textContent='\u26A1 Auto-run';btn.className='btn';}
+}
+
+function ensureStarted(){
+  if(!ws||ws.readyState!==1)return;
+  send({type:'start'});
+  document.getElementById('restartBtn').disabled=false;
+}
+
+function restartSession(){
+  if(!ws||ws.readyState!==1)return;
+  stopAutoRun();clearBanner();
+  gs.trueGrid=null;gs.kbGrid=null;gs.step=-1;gs.phase='idle';
+  rawOutput='';
+  document.getElementById('rawLog').textContent='';
+  document.getElementById('eventLog').innerHTML='';
+  document.getElementById('thoughtText').textContent='Restarting\u2026';
+  renderEmpty('trueGrid');renderEmpty('knowledgeGrid');
+  send({type:'restart'});
+  setTimeout(showModeSelect,600);
+}
+
+function showModeSelect(){
+  document.querySelectorAll('.modal-overlay').forEach(function(m){m.classList.remove('show');});
+  document.getElementById('modeModal').classList.add('show');
+}
+function closeModal(){document.querySelectorAll('.modal-overlay').forEach(function(m){m.classList.remove('show');});}
+
+function startGenerate(){
+  closeModal();ensureStarted();
+  gs.phase='generating';
+  document.getElementById('thoughtText').textContent='Generating 50 solvable problems\u2026';
+  addEvent('\uD83C\uDFB2','Generating new dataset\u2026','info');
+  sendInput('1');
+  // After generate, show dataset picker
+  var check=setInterval(function(){
+    if(/Dataset generation complete/.test(rawOutput)){
+      clearInterval(check);
+      setTimeout(function(){showDatasetPicker();},400);
+    }
+  },500);
+}
+
+function showDatasetPicker(){
+  closeModal();document.getElementById('datasetModal').classList.add('show');
+}
+function confirmDatasetRun(){
+  var n=parseInt(document.getElementById('datasetPickNum').value);
+  closeModal();ensureStarted();
+  document.getElementById('stepControls').style.display='flex';
+  sendInput('2');
+  setTimeout(function(){sendInput(String(n));},350);
+}
+
+function showManualForm(){
+  closeModal();document.getElementById('manualModal').classList.add('show');
+}
+function confirmManualRun(){
+  var wx=document.getElementById('wx').value,wy=document.getElementById('wy').value;
+  var gx=document.getElementById('gx').value,gy=document.getElementById('gy').value;
+  var pits=[].slice.call(document.querySelectorAll('.pit-row')).map(function(row){
+    var ins=row.querySelectorAll('input');return{x:ins[0].value,y:ins[1].value};
+  });
+  closeModal();ensureStarted();
+  document.getElementById('stepControls').style.display='flex';
+  sendInput('3');
+  setTimeout(function(){
+    sendInput(wx+' '+wy);
+    setTimeout(function(){
+      sendInput(gx+' '+gy);
+      setTimeout(function(){
+        sendInput(String(pits.length));
+        pits.forEach(function(p,i){setTimeout(function(){sendInput(p.x+' '+p.y);},i*150);});
+      },200);
+    },200);
+  },350);
+}
+
+function showDisplayPicker(){
+  closeModal();document.getElementById('displayModal').classList.add('show');
+}
+function confirmDisplayRun(){
+  var n=parseInt(document.getElementById('displayPickNum').value);
+  closeModal();ensureStarted();
+  document.getElementById('stepControls').style.display='none';
+  sendInput('4');
+  setTimeout(function(){sendInput(String(n));},350);
+}
+
+function addPit(){
+  var row=document.createElement('div');row.className='pit-row';
+  row.innerHTML='<input class="input" type="number" min="0" max="3" placeholder="X" value="0"/><input class="input" type="number" min="0" max="3" placeholder="Y" value="0"/><button class="icon-btn" onclick="removePit(this)">\u2715</button>';
+  document.getElementById('pitList').appendChild(row);
+}
+function removePit(btn){
+  var rows=document.querySelectorAll('.pit-row');
+  if(rows.length>1)btn.closest('.pit-row').remove();
+}
+
+renderEmpty('trueGrid');
+renderEmpty('knowledgeGrid');
+connect();
+</script>
+</body>
+</html>
